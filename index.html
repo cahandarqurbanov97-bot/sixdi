@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sıxdı</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Sıxdı">
+<meta name="description" content="Üç kartlıq Sıxdı oyunu. Üst kartı sola çəkin, üç raund udun.">
+<meta name="claude:search" content="Sıxdı, a three-card Azerbaijani card game played in the browser against three computer opponents. The player drags the top card left to squeeze open the next one, and the best same-suit total wins the round; three rounds win the match. Dark teal table with a ring of gold buta motifs, cream home screen, ranks and points saved on the device.">
+<style>
+/* Tokenlər: docs/03-DIZAYN.md. Oyunun brauzer versiyası; əsas məhsul App/ qovluğundakı iPhone tətbiqidir. */
+:root {
+  --background:#F7F0E3; --surface:#FFFBF2; --text:#1E2A2B; --text2:#55666A;
+  --primary:#A3243B; --onPrimary:#FFF6E6; --accent:#8A5E10;
+  --table:#123B40; --cardFace:#FFFBF2; --suitRed:#B3203A; --suitBlack:#1B2326;
+  --serif:"New York",ui-serif,Georgia,serif;
+  --sans:-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) { color-scheme:dark; --background:#0B2225; --surface:#17393D; --text:#F6EBD6; --text2:#A9BDB9; --primary:#C93A54; --accent:#E0B15A; } }
+:root[data-theme="dark"] { color-scheme:dark; --background:#0B2225; --surface:#17393D; --text:#F6EBD6; --text2:#A9BDB9; --primary:#C93A54; --accent:#E0B15A; }
+.always-dark { --primary:#C93A54; --accent:#E0B15A; }
+* { box-sizing:border-box; margin:0; }
+[hidden] { display:none !important; }
+html, body { height:100%; }
+body { font-family:var(--sans); background:var(--background); color:var(--text); overflow-x:clip; -webkit-tap-highlight-color:transparent; }
+body.at-table { background:#123B40; transition:background .45s; }
+body.at-table.win { background:#3E3626; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; touch-action:manipulation; }
+button:focus-visible, .hand:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.screen { width:100%; max-width:430px; min-height:100dvh; margin:0 auto; padding:24px 16px 16px; display:flex; flex-direction:column; }
+.primary { min-height:52px; border-radius:14px; background:var(--primary); color:var(--onPrimary); font-weight:600; font-size:17px; width:100%; }
+.plain { min-height:44px; color:var(--text2); width:100%; font-size:15px; }
+.num { font-family:var(--serif); font-variant-numeric:tabular-nums lining-nums; }
+
+/* Kart */
+.card { width:92px; height:132px; border-radius:8px; background:var(--cardFace); position:absolute; color:var(--suitBlack);
+  box-shadow:0 1px 2px rgba(0,0,0,.35), 0 6px 14px rgba(0,0,0,.22); user-select:none; }
+.card.red { color:var(--suitRed); }
+/* Sağ kənar: əvvəl rəng zolağı, sonra işarə, sonra rəqəm görünür */
+.card::after { content:""; position:absolute; right:3px; top:8px; bottom:8px; width:3px; border-radius:2px; background:currentColor; }
+.card .idx { position:absolute; top:7px; right:10px; display:flex; align-items:center; gap:5px; font:600 25px/1 var(--serif); }
+.card .idx svg { width:22px; height:22px; }
+.card .big { position:absolute; left:14px; bottom:14px; width:46px; height:46px; }
+.back { background:var(--primaryBack,#8E1D33); border:3px solid var(--cardFace); display:grid; place-items:center; }
+
+/* Ana ekran */
+.home-title { font:600 54px/1 var(--serif); letter-spacing:-.01em; }
+.home-sub { color:var(--text2); font-size:15px; margin-top:8px; }
+.hero { position:relative; flex:1; min-height:200px; }
+.hero .card { left:50%; top:50%; margin:-66px 0 0 -46px; }
+.rank { margin-bottom:16px; }
+.rank-row { display:flex; justify-content:space-between; font-size:14px; }
+.rank-row span:last-child { color:var(--text2); }
+.track { height:6px; border-radius:3px; background:color-mix(in srgb,var(--text) 15%,transparent); margin-top:8px; }
+.track i { display:block; height:100%; border-radius:3px; background:var(--accent); }
+.nogul { color:var(--text2); font-size:15px; margin-bottom:16px; }
+
+/* Masa */
+.table { background:var(--table); color:#F6EBD6; padding-left:0; padding-right:0; transition:background .45s; }
+.table.win { background:#3E3626; }
+.t-head { display:grid; grid-template-columns:76px 1fr 76px; align-items:center; padding:0 8px; }
+.t-head button { min-height:44px; font-size:15px; }
+.t-head div { text-align:center; font-weight:600; font-size:15px; }
+.cloth { position:relative; height:360px; }
+.cloth > svg { position:absolute; inset:0; width:100%; height:100%; }
+.opp { position:absolute; width:96px; text-align:center; font-size:13px; }
+.opp .cards { display:flex; justify-content:center; height:52px; margin:5px 0; }
+.mini { width:34px; height:50px; border-radius:5px; background:var(--cardFace); color:var(--suitBlack); margin-left:-7px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  font:600 15px/1 var(--serif); box-shadow:0 1px 3px rgba(0,0,0,.4); transition:transform .35s, filter .35s; }
+.mini:first-child { margin-left:0; }
+.mini svg { width:13px; height:13px; }
+.mini.red { color:var(--suitRed); }
+.mini.hid { background:#8E1D33; border:2px solid var(--cardFace); color:#E0B15A; }
+.mini.hid svg { width:16px; height:22px; }
+.mini.up { transform:translateY(-4px); } .mini.dim { filter:brightness(.68); }
+.opp[data-pos="top"] { left:124px; top:0; } .opp[data-pos="left"] { left:6px; top:118px; } .opp[data-pos="right"] { right:6px; top:118px; }
+.meta { display:flex; justify-content:center; align-items:center; gap:6px; min-height:20px; }
+.pips { display:inline-flex; gap:4px; }
+.pips i { width:8px; height:8px; border-radius:50%; border:1.5px solid #E0B15A; }
+.pips i.on { background:#E0B15A; }
+.tag { background:#E0B15A; color:#1E2A2B; border-radius:6px; padding:1px 6px; font-weight:600; font-size:12px; }
+.out { opacity:.45; }
+.msg { position:absolute; left:116px; right:116px; top:174px; height:96px; display:grid; place-items:center; text-align:center; font-size:15px; line-height:1.3; }
+.me { flex:1; display:flex; flex-direction:column; padding:0 16px; }
+.me-score { text-align:center; font-size:15px; height:46px; }
+.me-score .num { font-size:40px; line-height:1; color:#E0B15A; margin-right:6px; }
+.hand { position:relative; height:150px; touch-action:none; cursor:grab; border-radius:12px; }
+.hand.done { cursor:default; }
+.hand .card { left:50%; top:10px; margin-left:-46px; transform:translate(var(--x,0),var(--y,0)); transition:transform .35s cubic-bezier(.2,.9,.3,1.1), filter .35s; }
+.hand.drag .card { transition:none; }
+.hand .card.dim { filter:brightness(.68); }
+.me .meta { margin:2px 0 8px; font-size:14px; }
+.screen.table { width:343px; max-width:none; padding:0; min-height:0; background:none; }
+.t-head { padding:0; }
+.cloth { height:314px; }
+.me { flex:none; }
+.hand { height:146px; }
+
+/* Nəticə */
+.r-title { font:600 34px/1.1 var(--serif); margin-top:16px; text-wrap:balance; }
+.r-sub { color:var(--text2); margin-top:8px; font-size:15px; }
+.stand { list-style:none; padding:0; margin:24px 0; }
+.stand li { display:flex; justify-content:space-between; align-items:center; min-height:44px; border-bottom:1px solid color-mix(in srgb,var(--text) 14%,transparent); font-size:16px; }
+.stand li.first { font-weight:600; color:var(--accent); }
+.phone .stand .pips i { border-color:var(--accent); } .phone .stand .pips i.on { background:var(--accent); }
+.gain { display:flex; gap:32px; margin-bottom:16px; }
+.gain .num { font-size:30px; color:var(--accent); display:block; }
+.gain span { font-size:14px; color:var(--text2); }
+.push { margin-top:auto; display:grid; gap:8px; }
+.stand .pips i { border-color:var(--accent); } .stand .pips i.on { background:var(--accent); }
+
+dialog { margin:auto; border:0; border-radius:20px; background:var(--background); color:var(--text); width:min(398px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:20px 16px 16px; }
+dialog::backdrop { background:rgba(0,0,0,.55); }
+dialog h2 { font:600 24px/1.2 var(--serif); margin-bottom:12px; }
+dialog h3 { font-size:15px; margin:16px 0 6px; }
+dialog p { font-size:16px; line-height:1.45; margin-bottom:8px; }
+dialog dl { display:grid; grid-template-columns:1fr auto; gap:6px 16px; font-size:16px; }
+dialog dd { color:var(--text2); }
+dialog .primary { margin-top:12px; }
+@media (prefers-reduced-motion:reduce) { *, *::after { transition-duration:.01s !important; } }
+</style>
+</head>
+<body>
+<main class="screen" id="home">
+  <h1 class="home-title">Sıxdı</h1>
+  <p class="home-sub">Hərəyə üç kart. Xalı çox olan udur.</p>
+  <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="rank" id="homeRank"></div>
+  <p class="nogul" id="homeNogul"></p>
+  <button class="primary" id="play">Oyna</button>
+  <button class="plain" data-rules>Qaydalar</button>
+  <button class="plain" id="install" hidden>Telefona quraşdır</button>
+</main>
+
+<main class="screen table always-dark" id="table" hidden>
+  <div class="t-head"><button id="exit">‹ Çıx</button><div id="roundNo"></div><button data-rules>Qaydalar</button></div>
+  <div class="cloth"><svg id="ring" viewBox="0 0 343 314" aria-hidden="true"></svg><div id="opps"></div><div class="msg" id="msg" role="status"></div></div>
+  <div class="me">
+    <div class="me-score" id="myScore"></div>
+    <div class="hand" id="hand" tabindex="0" role="group"></div>
+    <div class="meta" id="myMeta"></div>
+    <button class="primary" id="act"></button>
+  </div>
+</main>
+
+<main class="screen" id="result" hidden></main>
+
+<dialog id="rules" aria-labelledby="rulesTitle">
+  <h2 id="rulesTitle">Qaydalar</h2>
+  <p>Üst kartı barmağınızla sola çəkin, altındakı kart yavaş-yavaş görünsün. Tələsirsinizsə, "Kartları aç" düyməsini basın.</p>
+  <h3>Oyun</h3>
+  <p>Dörd nəfər oynayır, hərəyə üç kart verilir. Xalı ən çox olan raundu udur. Üç raund udan matçı qazanır.</p>
+  <p>Xal bərabər olanda yalnız bərabər qalanlara yenidən kart paylanır.</p>
+  <h3>Kartların xalı</h3>
+  <dl><dt>Tuz</dt><dd>11</dd><dt>Karol, dama, valet</dt><dd>10</dd><dt>10, 9, 8, 7, 6</dt><dd>üstündəki rəqəm</dd></dl>
+  <h3>Əlin xalı</h3>
+  <p>Eyni növdən olan kartların xalı toplanır, ən böyük cəm götürülür. Üç 6 birlikdə 32 xaldır və hər əli keçir.</p>
+  <h3>Ədalət</h3>
+  <p>Kartlar hər raund təsadüfi qarışdırılır. Noğul nəticəyə təsir etmir.</p>
+  <form method="dialog"><button class="primary">Bağla</button></form>
+</dialog>
+
+<dialog id="installHelp" aria-labelledby="installTitle">
+  <h2 id="installTitle">Telefona quraşdır</h2>
+  <p>1. Bu səhifəni Safari-də açın.</p>
+  <p>2. Paylaşma düyməsini basın (yuxarı baxan oxlu kvadrat).</p>
+  <p>3. "Əsas ekrana əlavə et" (Add to Home Screen) seçin və təsdiqləyin.</p>
+  <p>Oyun ikonla görünəcək və internetsiz də açılacaq.</p>
+  <form method="dialog"><button class="primary">Bağla</button></form>
+</dialog>
+
+<dialog id="leave" aria-labelledby="leaveTitle">
+  <h2 id="leaveTitle">Matçdan çıxırsınız?</h2>
+  <p>Bu matç yadda saxlanmayacaq. Qazandığınız TX qalır.</p>
+  <form method="dialog"><button class="primary">Davam et</button><button class="plain" value="leave">Çıx</button></form>
+</dialog>
+
+<script>
+{
+/* ---------- Oyun məntiqi: GameCore-un JS surəti ---------- */
+const SUITS = ['hearts','diamonds','clubs','spades'];
+const DECK = SUITS.flatMap(s => [6,7,8,9,10,11,12,13,14].map(r => ({ r, s })));
+const pts = c => c.r === 14 ? 11 : Math.min(c.r, 10);
+const label = c => ({ 11:'J', 12:'Q', 13:'K', 14:'A' }[c.r] || String(c.r));
+function score(hand) {
+  if (hand.length === 3 && hand.every(c => c.r === 6)) return { points:32, counted:hand.slice(), six:true };
+  let best = [], p = 0;
+  for (const c of hand) {
+    const g = hand.filter(x => x.s === c.s), t = g.reduce((a, x) => a + pts(x), 0);
+    if (t > p) { p = t; best = g; }
+  }
+  return { points:p, counted:best, six:false };
+}
+function shuffled() {
+  const d = DECK.slice();
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+  return d;
+}
+const orderFrom = dealer => [1,2,3,4].map(k => (dealer + k) % 4);   // 0 siz, 1 sağ, 2 yuxarı, 3 sol
+function dealHands(seats) {
+  const d = shuffled(), h = {};
+  seats.forEach(s => h[s] = []);
+  for (let i = 0; i < 3; i++) seats.forEach(s => h[s].push(d.shift()));
+  return { hands:h, deck:d };
+}
+function leadersOf(hands, seats) {
+  const top = Math.max(...seats.map(s => score(hands[s]).points));
+  return seats.filter(s => score(hands[s]).points === top);
+}
+
+/* ---------- Çəkilən formalar ---------- */
+const PIP = {
+  hearts:'M12 21C5 15.500 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7.500-10 13z',
+  diamonds:'M12 1.500 20.500 12 12 22.500 3.500 12z',
+  spades:'M12 1.500C7 7 2.500 9.500 2.500 14a4.700 4.700 0 0 0 8.300 2.700C10.700 19 10 20.500 8.500 22.500h7c-1.500-2-2.200-3.500-2.300-5.800A4.700 4.700 0 0 0 21.500 14C21.500 9.500 17 7 12 1.500z',
+  clubs:'M12 1.500a4.800 4.800 0 0 0-4 7.500 4.800 4.800 0 1 0 2.900 7.400c-.1 2.600-.9 4.300-2.400 6.100h7c-1.500-1.800-2.300-3.500-2.400-6.100A4.800 4.800 0 1 0 16 9a4.800 4.800 0 0 0-4-7.500z'
+};
+const BUTA = 'M8 30C2.5 30 0 26 0 21.5 0 14 8 11.5 9.5 6.5 10.2 4 8.5 2.2 5 2.6 9-1.2 16.5 1.5 16.5 10.5c0 3-.5 5.5-.5 10.5C16 26.5 13 30 8 30zM8 26c2.500 0 4-1.800 4-4.300 0-2.600-1.300-4.400-2.300-6.700C8.200 17.400 4 18.600 4 21.900 4 24.300 5.500 26 8 26z';
+const pip = s => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${PIP[s]}"/></svg>`;
+const buta = `<svg viewBox="0 0 17 30" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${BUTA}"/></svg>`;
+const isRed = c => c.s === 'hearts' || c.s === 'diamonds';
+const SUIT_AZ = { hearts:'Ürək', diamonds:'Kərpic', clubs:'Xaç', spades:'Qaratoxmaq' };
+const bigCard = (c, style = '') => `<div class="card ${isRed(c) ? 'red' : ''}" style="${style}"><div class="idx">${label(c)}${pip(c.s)}</div><svg class="big" viewBox="0 0 24 24" fill="currentColor"><path d="${PIP[c.s]}"/></svg></div>`;
+const mini = (c, cls = '') => c ? `<div class="mini ${isRed(c) ? 'red' : ''} ${cls}">${label(c)}${pip(c.s)}</div>` : `<div class="mini hid">${buta}</div>`;
+const pips = n => `<span class="pips" role="img" aria-label="${n} raund udub">${[0,1,2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const $ = id => document.getElementById(id);
+
+(function ring() {
+  const n = 30, cx = 171.5, cy = 222, rx = 64, ry = 84; let out = '';
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 2 * Math.PI, x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+    const deg = Math.atan2(ry * Math.cos(a), -rx * Math.sin(a)) * 180 / Math.PI + 180;
+    out += `<path transform="translate(${x} ${y}) rotate(${deg}) scale(.46) translate(-8 -15)" d="${BUTA}"/>`;
+  }
+  $('ring').innerHTML = `<g fill="#E0B15A" fill-rule="evenodd" opacity=".6">${out}</g>`;
+})();
+$('hero').innerHTML = [
+  [{ r:9, s:'clubs' }, 'transform:rotate(-16deg) translate(-80px,-2px)'],
+  [{ r:7, s:'hearts' }, 'transform:translateY(-6px)'],
+  [{ r:10, s:'hearts' }, 'transform:rotate(16deg) translate(80px,-2px)']
+].map(([c, st]) => bigCard(c, st)).join('');
+
+/* ---------- Profil: yalnız bu cihazda saxlanır ---------- */
+const RANKS = [['Qonaq',0],['Dost',200],['Sağdış',800],['Masabəyi',2500],['Tamada',6000]];
+const profile = { xp:0, nogul:0 };
+try { const p = JSON.parse(localStorage.getItem('sixdi-profile')); if (p) { profile.xp = +p.xp || 0; profile.nogul = +p.nogul || 0; } } catch {}
+const save = () => { try { localStorage.setItem('sixdi-profile', JSON.stringify(profile)); } catch {} };
+function rankHTML() {
+  const i = RANKS.findLastIndex(r => profile.xp >= r[1]), next = RANKS[i + 1];
+  const done = next ? (profile.xp - RANKS[i][1]) / (next[1] - RANKS[i][1]) * 100 : 100;
+  return `<div class="rank-row"><span>${RANKS[i][0]}</span><span>${next ? `Növbəti rütbəyə ${next[1] - profile.xp} xal qaldı` : 'Ən yüksək rütbə'}</span></div><div class="track"><i style="width:${done}%"></i></div>`;
+}
+function show(id) {
+  for (const s of ['home','table','result']) $(s).hidden = s !== id;
+  document.body.classList.toggle('at-table', id === 'table');
+  if (id !== 'table') document.body.classList.remove('win');
+  if (id === 'home') { $('homeRank').innerHTML = rankHTML(); $('homeNogul').textContent = `Noğul: ${profile.nogul}`; }
+  fit(); scrollTo(0, 0);
+}
+/* Masa bir ekrana sığsın: alçaq və ya dar ekranda bütöv kiçilir, böyükdə bir az böyüyür */
+let zoom = 1;
+function fit() {
+  const t = $('table'); if (t.hidden) return;
+  t.style.zoom = 1; t.style.marginTop = 0;
+  const h = t.offsetHeight + 16;
+  zoom = Math.max(.6, Math.min(1.25, innerHeight / h, innerWidth / 351));
+  t.style.zoom = zoom;
+  t.style.marginTop = `${Math.max(0, (innerHeight / zoom - h) / 2)}px`;
+}
+addEventListener('resize', fit);
+
+/* ---------- Masa ---------- */
+const NAMES = ['Siz', 'Rəşad', 'Nigar', 'Kamran'], POS = ['', 'right', 'top', 'left'];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = ms => new Promise(r => setTimeout(r, reduce ? ms / 3 : ms));
+let G;
+function newMatch() {
+  const d = shuffled(); let seat = 0;
+  while (d.shift().r !== 14) seat = (seat + 1) % 4;
+  G = { wins:[0,0,0,0], round:0, dealer:seat, xp:0 };
+  startRound(seat === 0 ? 'İlk tuz sizdədir. Siz paylayırsınız.' : `İlk tuzu ${NAMES[seat]} aldı və paylayır.`);
+}
+function startRound(text) {
+  G.round++; G.seats = orderFrom(G.dealer); deal(text);
+}
+function deal(text) {
+  G.hands = dealHands(G.seats).hands; G.phase = 'squeeze'; G.shown = new Set(); G.winner = null;
+  G.open = G.seats.includes(0) ? 1 : 3;
+  $('msg').textContent = text; render();
+  if (!G.seats.includes(0)) { G.phase = 'ready'; render(); }
+}
+function oppHTML(s) {
+  const inPlay = G.seats.includes(s), open = G.shown.has(s), h = G.hands[s] || [];
+  const sc = open ? score(h) : null;
+  const cards = !inPlay ? '' : h.map(c => open ? mini(c, sc.counted.includes(c) ? 'up' : 'dim') : mini(null)).join('');
+  return `<div class="opp ${inPlay ? '' : 'out'}" data-pos="${POS[s]}"><div>${NAMES[s]}</div><div class="cards">${cards}</div>
+    <div class="meta">${pips(G.wins[s])}${open ? `<b class="num">${sc.points}</b>` : ''}</div>${G.winner === s ? '<span class="tag">Udur</span>' : ''}</div>`;
+}
+function layout() {
+  // Yığın → birinci kart sola keçir → üçü yan-yana
+  return G.open === 1 ? [0, 2, 4] : G.open === 2 ? [-52, 52, 54] : [-100, 0, 100];
+}
+function render(drag = 0) {
+  $('roundNo').textContent = `Raund ${G.round}`;
+  $('opps').innerHTML = [1,2,3].map(oppHTML).join('');
+  const mine = G.hands[0], hand = $('hand');
+  if (mine) {
+    if (hand.dataset.key !== mine.map(c => c.s + c.r).join()) {
+      hand.dataset.key = mine.map(c => c.s + c.r).join();
+      hand.innerHTML = mine.map((c, i) => bigCard(c, `z-index:${3 - i}`)).join('');
+    }
+    const sc = score(mine.slice(0, G.open)), x = layout();
+    [...hand.children].forEach((el, i) => {
+      const counted = G.open > 1 && i < G.open && sc.counted.includes(mine[i]);
+      el.style.setProperty('--x', `${x[i] - (i === G.open - 1 ? drag : 0)}px`);
+      el.style.setProperty('--y', counted ? '-8px' : '0px');
+      el.classList.toggle('dim', G.open > 1 && i < G.open && !counted);
+    });
+    hand.classList.toggle('done', G.open === 3);
+    hand.setAttribute('aria-label', 'Kartlarınız: ' + mine.slice(0, G.open).map(c => `${SUIT_AZ[c.s]} ${label(c)}, ${pts(c)} xal`).join('; '));
+    $('myScore').innerHTML = `<span class="num">${sc.points}</span>xal`;
+  } else { hand.innerHTML = ''; hand.dataset.key = ''; $('myScore').textContent = 'Bu paylamada kənardasınız'; }
+  $('myMeta').innerHTML = `Siz ${pips(G.wins[0])}${G.winner === 0 ? '<span class="tag">Udur</span>' : ''}`;
+  document.body.classList.toggle('win', G.winner === 0);
+  const act = $('act');
+  act.textContent = { squeeze:'Kartları aç', ready:'Davam et', busy:'Açılır', tie:'Yenidən payla', done:'Növbəti raund', match:'Nəticəyə bax' }[G.phase];
+  act.disabled = G.phase === 'busy'; act.style.opacity = act.disabled ? .55 : 1;
+}
+async function revealAll() {
+  const game = G;
+  G.open = 3; G.phase = 'busy'; render(); await wait(600);
+  const others = game.seats.filter(s => s !== 0).sort((a, b) => score(game.hands[a]).points - score(game.hands[b]).points);
+  for (const s of others) {
+    if (game !== G) return;   // oyunçu masadan çıxıb
+    G.shown.add(s); $('msg').textContent = `${NAMES[s]}: ${score(G.hands[s]).points} xal`; render(); await wait(750);
+  }
+  if (game !== G) return;
+  const lead = leadersOf(G.hands, G.seats), top = score(G.hands[lead[0]]).points;
+  if (lead.length > 1) {
+    G.phase = 'tie'; G.next = lead;
+    $('msg').textContent = `Bərabərdir: ${lead.map(() => top).join('\u2060–\u2060')}. Yenidən paylanır.`;
+  } else {
+    const w = lead[0], my = G.hands[0] && score(G.hands[0]);
+    const gain = 5 + (w === 0 ? 10 : 0) + (my && my.points >= 20 ? 5 : 0) + (my && my.six ? 50 : 0);
+    G.xp += gain; profile.xp += gain; G.wins[w]++; G.winner = w; G.dealer = w;
+    G.phase = G.wins[w] === 3 ? 'match' : 'done';
+    $('msg').textContent = w === 0 ? `Bu əl sizindir. ${top} xal.` : `${NAMES[w]} ${top} xalla udur. Sizə +${gain}\u00a0TX.`;
+    if (G.phase === 'match') { if (w === 0) { G.xp += 30; profile.xp += 30; } profile.nogul += w === 0 ? 20 : 8; }
+    save();
+  }
+  render();
+}
+$('act').onclick = () => {
+  if (G.phase === 'squeeze' || G.phase === 'ready') revealAll();
+  else if (G.phase === 'tie') { G.seats = G.next; deal('Yalnız bərabər qalanlara yeni kart.'); }
+  else if (G.phase === 'done') startRound(G.dealer === 0 ? 'Siz paylayırsınız.' : `${NAMES[G.dealer]} paylayır.`);
+  else if (G.phase === 'match') showResult();
+};
+const play = () => { newMatch(); show('table'); };
+$('play').onclick = play;
+const goHome = () => { G = null; show('home'); };
+$('exit').onclick = () => G.phase === 'match' ? goHome() : $('leave').showModal();
+$('leave').onclose = e => { if (e.target.returnValue === 'leave') goHome(); e.target.returnValue = ''; };
+document.querySelectorAll('[data-rules]').forEach(b => b.onclick = () => $('rules').showModal());
+
+/* Sıxma jesti: çəkiş 60%-i keçəndə kart açılır, azdırsa yerinə qayıdır */
+const SPAN = 92, THRESHOLD = .6; let start = null, dx = 0;
+const hand = $('hand');
+hand.addEventListener('pointerdown', e => { if (G.phase !== 'squeeze' || G.open === 3) return; start = e.clientX; dx = 0; hand.setPointerCapture(e.pointerId); hand.classList.add('drag'); });
+hand.addEventListener('pointermove', e => { if (start === null) return; dx = Math.max(0, Math.min(SPAN, (start - e.clientX) / zoom)); render(dx); });
+const endDrag = cancelled => {
+  if (start === null) return; start = null; hand.classList.remove('drag');
+  if (!cancelled && dx >= SPAN * THRESHOLD) G.open++;
+  render();
+  if (G.open === 3) revealAll();
+};
+hand.addEventListener('pointerup', () => endDrag(false));
+hand.addEventListener('pointercancel', () => endDrag(true));
+hand.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && G.phase === 'squeeze' && G.open < 3) { G.open++; render(); if (G.open === 3) revealAll(); } });
+
+/* ---------- Nəticə ---------- */
+function showResult() {
+  const { wins, xp, round } = G, won = wins[0] === 3, champ = wins.indexOf(3);
+  const order = [0,1,2,3].sort((a, b) => wins[b] - wins[a]);
+  $('result').innerHTML = `
+    <h1 class="r-title">${won ? 'Matç sizindir' : `Matçı ${NAMES[champ]} aldı`}</h1>
+    <p class="r-sub">${round} raund oynanıldı.${won ? '' : ` Uduğunuz raund: ${wins[0]}.`}</p>
+    <ol class="stand">${order.map(s => `<li class="${s === champ ? 'first' : ''}"><span>${NAMES[s]}${s === champ ? ', qalib' : ''}</span>${pips(wins[s])}</li>`).join('')}</ol>
+    <div class="gain"><span><b class="num">+${xp}</b>təcrübə xalı</span><span><b class="num">+${won ? 20 : 8}</b>noğul</span></div>
+    <div class="rank">${rankHTML()}</div>
+    <div class="push"><button class="primary" id="again">Yenidən</button><button class="plain" id="toHome">Ana ekran</button></div>`;
+  $('again').onclick = play; $('toHome').onclick = goHome;
+  show('result');
+}
+/* iPhone-da quraşdırma köməyi; artıq quraşdırılıbsa və ya başqa səhifənin içindədirsə, görünmür */
+const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+$('install').hidden = installed || self !== top || !/iPhone|iPad|iPod/.test(navigator.userAgent);
+$('install').onclick = () => $('installHelp').showModal();
+if (location.protocol.startsWith('http') && self === top) navigator.serviceWorker?.register('sw.js').catch(() => {});
+show('home');
+}
+</script>
+</body>
+</html>
